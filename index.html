@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1b1230">
+<title>Квест</title>
+<style>
+  :root{
+    --text:#fdf7ff;
+    --muted:#c9b6e4;
+    --card-bg:rgba(255,255,255,.07);
+    --card-border:rgba(255,255,255,.14);
+    --accent:#ff6b9d;
+    --accent-warm:#ffb86b;
+    --gold:#ffd166;
+    --danger:#ff8a8a;
+    --radius:24px;
+    --shadow:0 24px 70px rgba(5,0,20,.45);
+  }
+  *,*::before,*::after{ box-sizing:border-box; }
+  html,body{ margin:0; min-height:100%; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1200px 800px at 8% -10%, #4b2a6b 0%, transparent 55%),
+      radial-gradient(1000px 700px at 108% 8%, #8a2d5c 0%, transparent 55%),
+      linear-gradient(160deg, #170f2b 0%, #221238 45%, #36163f 100%);
+    background-attachment:fixed;
+    min-height:100vh;
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+    -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .hidden{ display:none !important; }
+  .sr-only{
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
+  }
+
+  /* ---------- Header ---------- */
+  .topbar{
+    width:100%;
+    max-width:680px;
+    margin:0 auto;
+    padding:18px 20px 6px;
+    padding-top:calc(18px + env(safe-area-inset-top));
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-width:0;
+    font-weight:700;
+    font-size:1.05rem;
+    letter-spacing:.01em;
+  }
+  .brand .spark{ font-size:1.15rem; flex:none; }
+  .brand #questTitle{
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    background:linear-gradient(90deg,#fff,#ffd6e7);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+
+  /* ---------- Layout ---------- */
+  main{
+    flex:1;
+    width:100%;
+    max-width:640px;
+    margin:0 auto;
+    padding:10px 18px 44px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+  .card{
+    background:var(--card-bg);
+    border:1px solid var(--card-border);
+    border-radius:var(--radius);
+    padding:clamp(22px,5vw,40px);
+    box-shadow:var(--shadow);
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    animation:pop .45s cubic-bezier(.2,.9,.3,1.15) both;
+  }
+  .loading-text{
+    margin:0;
+    text-align:center;
+    color:var(--muted);
+    font-size:1.05rem;
+  }
+  code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.88em;
+    background:rgba(255,255,255,.1);
+    padding:2px 6px;
+    border-radius:6px;
+  }
+  .progress-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:18px;
+  }
+  .stage-counter{
+    font-size:.8rem;
+    font-weight:700;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+  .dots{
+    display:flex;
+    gap:6px;
+    flex-wrap:wrap;
+    justify-content:flex-end;
+    max-width:60%;
+  }
+  .dot{
+    width:9px; height:9px;
+    border-radius:50%;
+    background:rgba(255,255,255,.18);
+    transition:all .3s;
+  }
+  .dot.done{ background:var(--gold); }
+  .dot.active{
+    width:22px;
+    border-radius:99px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-warm));
+    box-shadow:0 0 0 4px rgba(255,107,157,.22);
+  }
+  .stage-title{
+    font-size:clamp(1.55rem,5.5vw,2.15rem);
+    line-height:1.15;
+    margin:0 0 14px;
+    font-weight:800;
+    letter-spacing:-.01em;
+    overflow-wrap:anywhere;
+  }
+  .riddle{
+    margin:0 0 24px;
+    font-size:clamp(1.02rem,3.6vw,1.15rem);
+    line-height:1.65;
+    color:#f1e6fd;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+  }
+  .pin-form{ display:flex; flex-direction:column; gap:12px; }
+  .pin-group{
+    display:flex;
+    gap:10px;
+    justify-content:center;
+  }
+  .pin-box{
+    flex:1 1 0;
+    min-width:0;
+    max-width:84px;
+    height:clamp(64px,18vw,86px);
+    padding:0;
+    font:inherit;
+    font-size:clamp(1.8rem,8vw,2.4rem);
+    font-weight:800;
+    text-align:center;
+    color:#2a1240;
+    background:#fffaf5;
+    border:2px solid rgba(255,255,255,.35);
+    border-radius:16px;
+    outline:none;
+    font-variant-numeric:tabular-nums;
+    caret-color:transparent;
+    transition:border-color .2s, box-shadow .2s, transform .15s, background .2s;
+    -webkit-appearance:none;
+  }
+  .pin-box.filled{ background:#fff; }
+  .pin-box:focus{
+    border-color:var(--gold);
+    box-shadow:0 0 0 4px rgba(255,209,102,.28);
+    transform:translateY(-2px);
+  }
+
+  .btn{
+    font:inherit;
+    font-weight:700;
+    cursor:pointer;
+    border-radius:999px;
+    border:none;
+    padding:14px 22px;
+    font-size:1.02rem;
+    transition:transform .15s, filter .15s, background .2s;
+  }
+  .btn:active{ transform:scale(.97); }
+  .btn:focus-visible{ outline:2px solid var(--gold); outline-offset:3px; }
+  .btn-primary{
+    background:linear-gradient(135deg, var(--accent), #ff8f6b 60%, var(--gold));
+    color:#2a1030;
+    box-shadow:0 12px 28px rgba(255,107,157,.35);
+  }
+  .btn-primary:hover{ filter:brightness(1.06); }
+  .btn-secondary{
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.18);
+    color:var(--text);
+    font-size:.9rem;
+    padding:10px 16px;
+  }
+  .btn-secondary:hover{ background:rgba(255,255,255,.15); }
+
+  .feedback{
+    min-height:1.5em;
+    margin-top:12px;
+    text-align:center;
+    font-size:.95rem;
+    font-weight:600;
+    color:var(--muted);
+  }
+  .feedback.error{ color:var(--danger); }
+
+  .hint-wrap{ margin-top:6px; text-align:center; }
+  .hint-toggle{
+    background:none;
+    border:none;
+    color:var(--gold);
+    font:inherit;
+    font-size:.93rem;
+    font-weight:600;
+    cursor:pointer;
+    padding:10px 12px;
+    border-radius:10px;
+    text-decoration:underline;
+    text-underline-offset:3px;
+  }
+  .hint-toggle:hover{ color:#ffe08a; }
+  .hint-box{
+    margin-top:8px;
+    padding:14px 16px;
+    border-radius:14px;
+    background:rgba(255,209,102,.1);
+    border:1px dashed rgba(255,209,102,.45);
+    color:#ffeab5;
+    line-height:1.55;
+    font-size:.97rem;
+    text-align:left;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+    animation:fadeIn .25s ease both;
+  }
+
+  /* ---------- Final screen ---------- */
+  .final-screen{ text-align:center; }
+  .final-emoji{
+    font-size:3.6rem;
+    line-height:1;
+    animation:floaty 2.6s ease-in-out infinite;
+  }
+  .final-title{
+    font-size:clamp(1.7rem,6vw,2.4rem);
+    font-weight:800;
+    margin:14px 0 12px;
+  }
+  .final-text{
+    font-size:clamp(1.05rem,3.8vw,1.2rem);
+    line-height:1.7;
+    color:#f3e8ff;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+    margin:0 0 26px;
+  }
+
+  /* ---------- Confetti ---------- */
+  #confetti{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    pointer-events:none;
+    z-index:100;
+  }
+
+  /* ---------- Animations ---------- */
+  @keyframes pop{
+    from{ opacity:0; transform:translateY(16px) scale(.98); }
+    to{ opacity:1; transform:none; }
+  }
+  @keyframes fadeIn{
+    from{ opacity:0; transform:translateY(-4px); }
+    to{ opacity:1; transform:none; }
+  }
+  @keyframes floaty{
+    0%,100%{ transform:translateY(0) rotate(-2deg); }
+    50%{ transform:translateY(-8px) rotate(2deg); }
+  }
+  @keyframes shake{
+    10%,90%{ transform:translateX(-2px); }
+    20%,80%{ transform:translateX(4px); }
+    30%,50%,70%{ transform:translateX(-6px); }
+    40%,60%{ transform:translateX(6px); }
+  }
+  .shake{ animation:shake .42s both; }
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:.001ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="spark" aria-hidden="true">✨</span>
+    <span id="questTitle">Квест</span>
+  </div>
+</header>
+
+<main>
+  <section id="loadingScreen" class="card">
+    <p class="loading-text">Загружаем квест…</p>
+  </section>
+
+  <section id="errorScreen" class="card hidden">
+    <h1 class="stage-title">Не удалось загрузить квест</h1>
+    <p id="errorText" class="riddle"></p>
+    <p class="riddle">Если вы открыли файл двойным кликом, браузер не даёт странице прочитать <code>config.json</code>. Запустите в папке с квестом локальный сервер, например <code>python3 -m http.server 8000</code>, и откройте <code>http://localhost:8000</code>. На GitHub Pages всё работает автоматически.</p>
+  </section>
+
+  <section id="stageScreen" class="card hidden">
+    <div class="progress-row">
+      <span id="stageCounter" class="stage-counter"></span>
+      <div id="dots" class="dots" aria-hidden="true"></div>
+    </div>
+    <h1 id="stageTitle" class="stage-title"></h1>
+    <p id="stageRiddle" class="riddle"></p>
+
+    <form id="pinForm" class="pin-form" autocomplete="off" novalidate>
+      <div class="pin-group" role="group" aria-label="Пин-код из 4 цифр">
+        <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
+               aria-label="Цифра 1" autocomplete="off" autocorrect="off" autocapitalize="off"
+               spellcheck="false" enterkeyhint="done">
+        <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
+               aria-label="Цифра 2" autocomplete="off" autocorrect="off" autocapitalize="off"
+               spellcheck="false" enterkeyhint="done">
+        <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
+               aria-label="Цифра 3" autocomplete="off" autocorrect="off" autocapitalize="off"
+               spellcheck="false" enterkeyhint="done">
+        <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
+               aria-label="Цифра 4" autocomplete="off" autocorrect="off" autocapitalize="off"
+               spellcheck="false" enterkeyhint="done">
+      </div>
+      <button type="submit" class="btn btn-primary">Проверить</button>
+    </form>
+    <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+
+    <div class="hint-wrap">
+      <button id="hintBtn" type="button" class="hint-toggle hidden"
+              aria-expanded="false" aria-controls="hintBox">Показать подсказку</button>
+      <div id="hintBox" class="hint-box hidden"></div>
+    </div>
+  </section>
+
+  <section id="finalScreen" class="card final-screen hidden">
+    <div class="final-emoji" aria-hidden="true">🎉</div>
+    <h1 class="final-title">Квест пройден!</h1>
+    <p id="finalText" class="final-text"></p>
+    <button id="restartBtn" type="button" class="btn btn-secondary">Пройти заново</button>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const CONFIG_URL = 'config.json';
+  const PROGRESS_KEY = 'ny2027.progress.v1';
+
+  /* ---------- Helpers ---------- */
+  const el = (id) => document.getElementById(id);
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function replayAnimation(node) {
+    node.style.animation = 'none';
+    void node.offsetWidth;
+    node.style.animation = '';
+  }
+
+  function normalizeConfig(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const rawStages = Array.isArray(raw.stages) ? raw.stages : [];
+    const stages = [];
+    for (const s of rawStages) {
+      if (!s || typeof s !== 'object') continue;
+      const pin = String(s.pin == null ? '' : s.pin).trim();
+      if (!pin) continue;
+      stages.push({
+        title: String(s.title == null ? '' : s.title).trim(),
+        pin: pin,
+        riddle: String(s.riddle == null ? '' : s.riddle),
+        hint: String(s.hint == null ? '' : s.hint).trim()
+      });
+    }
+    if (!stages.length) return null;
+    return {
+      title: String(raw.title == null ? '' : raw.title).trim() || 'Квест',
+      finalText: String(raw.finalText == null ? '' : raw.finalText),
+      stages: stages
+    };
+  }
+
+  /* ---------- Progress persistence ---------- */
+  function readProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (!raw) return 0;
+      const p = JSON.parse(raw);
+      const n = Number(p && p.stage);
+      return Number.isInteger(n) && n >= 0 ? n : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function writeProgress() {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify({ stage: state.stage }));
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- Confetti ---------- */
+  const canvas = el('confetti');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  let rafId = null;
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function fireConfetti(count) {
+    if (prefersReducedMotion()) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const colors = ['#ff6b9d', '#ffd166', '#7bdff2', '#b388ff', '#ff9f6b', '#9ef01a', '#ffffff'];
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: w * (0.15 + Math.random() * 0.7),
+        y: h * 0.22 + Math.random() * 60,
+        vx: (Math.random() - 0.5) * 11,
+        vy: -Math.random() * 11 - 3,
+        g: 0.2 + Math.random() * 0.14,
+        size: 6 + Math.random() * 8,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.28,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 1,
+        decay: 0.006 + Math.random() * 0.004,
+        shape: Math.random() < 0.3 ? 'circle' : 'rect',
+        drift: (Math.random() - 0.5) * 0.06
+      });
+    }
+    if (rafId === null) rafId = requestAnimationFrame(tick);
+  }
+
+  function tick() {
+    const h = window.innerHeight;
+    ctx.clearRect(0, 0, window.innerWidth, h);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vy += p.g;
+      p.vx += p.drift;
+      p.vx *= 0.995;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vr;
+      p.life -= p.decay;
+      if (p.life <= 0 || p.y > h + 60) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.6));
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.size / 2, -p.size * 0.3, p.size, p.size * 0.6);
+      }
+      ctx.restore();
+    }
+    if (particles.length) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+      ctx.clearRect(0, 0, window.innerWidth, h);
+    }
+  }
+
+  /* ---------- DOM refs ---------- */
+  const els = {
+    questTitle: el('questTitle'),
+    loadingScreen: el('loadingScreen'),
+    errorScreen: el('errorScreen'),
+    errorText: el('errorText'),
+    stageScreen: el('stageScreen'),
+    finalScreen: el('finalScreen'),
+    stageCounter: el('stageCounter'),
+    dots: el('dots'),
+    stageTitle: el('stageTitle'),
+    stageRiddle: el('stageRiddle'),
+    pinForm: el('pinForm'),
+    pinBoxes: Array.prototype.slice.call(document.querySelectorAll('.pin-box')),
+    feedback: el('feedback'),
+    hintBtn: el('hintBtn'),
+    hintBox: el('hintBox'),
+    finalText: el('finalText'),
+    restartBtn: el('restartBtn')
+  };
+
+  /* ---------- App state ---------- */
+  const state = {
+    config: null,
+    stage: 0
+  };
+
+  let finalCelebrated = false;
+
+  /* ---------- Rendering ---------- */
+  function render() {
+    const cfg = state.config;
+    document.title = cfg.title;
+    els.questTitle.textContent = cfg.title;
+
+    if (state.stage >= cfg.stages.length) {
+      renderFinal();
+    } else {
+      renderStage();
+    }
+  }
+
+  function renderDots() {
+    const total = state.config.stages.length;
+    els.dots.innerHTML = '';
+    for (let i = 0; i < total; i++) {
+      const d = document.createElement('span');
+      d.className = 'dot';
+      if (i < state.stage) d.classList.add('done');
+      if (i === state.stage) d.classList.add('active');
+      els.dots.appendChild(d);
+    }
+  }
+
+  function renderStage() {
+    finalCelebrated = false;
+
+    const cfg = state.config;
+    const total = cfg.stages.length;
+    const idx = state.stage;
+    const st = cfg.stages[idx];
+
+    els.finalScreen.classList.add('hidden');
+    els.stageScreen.classList.remove('hidden');
+
+    els.stageCounter.textContent = 'Этап ' + (idx + 1) + ' из ' + total;
+    renderDots();
+    els.stageTitle.textContent = st.title || ('Этап ' + (idx + 1));
+    els.stageRiddle.textContent = st.riddle || '…';
+
+    if (st.hint) {
+      els.hintBox.textContent = st.hint;
+      els.hintBtn.classList.remove('hidden');
+    } else {
+      els.hintBox.textContent = '';
+      els.hintBtn.classList.add('hidden');
+    }
+    els.hintBox.classList.add('hidden');
+    els.hintBtn.textContent = 'Показать подсказку';
+    els.hintBtn.setAttribute('aria-expanded', 'false');
+
+    clearPinBoxes();
+    els.feedback.textContent = '';
+    els.feedback.classList.remove('error');
+    els.pinForm.classList.remove('shake');
+
+    replayAnimation(els.stageScreen);
+
+    const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (finePointer) {
+      setTimeout(function () { focusBox(0); }, 60);
+    }
+  }
+
+  function renderFinal() {
+    els.stageScreen.classList.add('hidden');
+    els.finalScreen.classList.remove('hidden');
+    els.finalText.textContent = state.config.finalText || 'Поздравляю! 🎉';
+    replayAnimation(els.finalScreen);
+
+    if (!finalCelebrated) {
+      finalCelebrated = true;
+      if (!prefersReducedMotion()) {
+        fireConfetti(160);
+        setTimeout(function () { fireConfetti(120); }, 450);
+      }
+    }
+  }
+
+  function showFeedback(msg, isError) {
+    els.feedback.textContent = msg;
+    els.feedback.classList.toggle('error', !!isError);
+  }
+
+  /* ---------- PIN boxes ---------- */
+  function pinValue() {
+    return els.pinBoxes.map(function (b) { return b.value; }).join('');
+  }
+
+  function pinComplete() {
+    return els.pinBoxes.every(function (b) { return /^[0-9]$/.test(b.value); });
+  }
+
+  function clearPinBoxes() {
+    els.pinBoxes.forEach(function (b) {
+      b.value = '';
+      b.classList.remove('filled');
+    });
+  }
+
+  function focusBox(idx) {
+    const i = Math.max(0, Math.min(els.pinBoxes.length - 1, idx));
+    const b = els.pinBoxes[i];
+    try { b.focus({ preventScroll: true }); b.select(); } catch (e) {
+      try { b.focus(); } catch (e2) { /* ignore */ }
+    }
+  }
+
+  function clearFeedbackError() {
+    if (els.feedback.classList.contains('error')) {
+      els.feedback.textContent = '';
+      els.feedback.classList.remove('error');
+    }
+  }
+
+  /* ---------- Quest actions ---------- */
+  function submitPin() {
+    const st = state.config.stages[state.stage];
+    if (!st) return;
+
+    if (!pinComplete()) {
+      showFeedback('Введи все 4 цифры пин-кода 🙂', false);
+      for (let i = 0; i < els.pinBoxes.length; i++) {
+        if (!els.pinBoxes[i].value) { focusBox(i); break; }
+      }
+      return;
+    }
+
+    const val = pinValue();
+    if (val === String(st.pin).trim()) {
+      state.stage += 1;
+      writeProgress();
+      els.feedback.textContent = '';
+      els.feedback.classList.remove('error');
+      fireConfetti(70);
+      render();
+    } else {
+      showFeedback('Неверный пин-код, попробуй ещё раз 🙈', true);
+      els.pinForm.classList.remove('shake');
+      void els.pinForm.offsetWidth;
+      els.pinForm.classList.add('shake');
+      clearPinBoxes();
+      focusBox(0);
+    }
+  }
+
+  function toggleHint() {
+    const isHidden = els.hintBox.classList.toggle('hidden');
+    els.hintBtn.textContent = isHidden ? 'Показать подсказку' : 'Скрыть подсказку';
+    els.hintBtn.setAttribute('aria-expanded', String(!isHidden));
+  }
+
+  function restartQuest() {
+    state.stage = 0;
+    writeProgress();
+    render();
+  }
+
+  /* ---------- Event wiring ---------- */
+  els.pinForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitPin();
+  });
+
+  els.pinBoxes.forEach(function (box, idx) {
+    box.addEventListener('input', function () {
+      clearFeedbackError();
+
+      // Оставляем только цифры (поддержка вставки/автозаполнения несколькими цифрами)
+      const digits = box.value.replace(/[^0-9]+/g, '');
+      box.value = '';
+      box.classList.remove('filled');
+      if (!digits) return;
+
+      let pos = idx;
+      for (let i = 0; i < digits.length && pos < els.pinBoxes.length; i++, pos++) {
+        const b = els.pinBoxes[pos];
+        b.value = digits[i];
+        b.classList.add('filled');
+      }
+
+      if (pinComplete()) {
+        submitPin();
+      } else if (pos < els.pinBoxes.length) {
+        focusBox(pos);
+      }
+    });
+
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        clearFeedbackError();
+        if (box.value) {
+          box.value = '';
+          box.classList.remove('filled');
+        } else if (idx > 0) {
+          const prev = els.pinBoxes[idx - 1];
+          prev.value = '';
+          prev.classList.remove('filled');
+          focusBox(idx - 1);
+        }
+        return;
+      }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); focusBox(idx - 1); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); focusBox(idx + 1); return; }
+      if (e.key === 'Delete') {
+        e.preventDefault();
+        box.value = '';
+        box.classList.remove('filled');
+        return;
+      }
+    });
+
+    box.addEventListener('focus', function () {
+      try { box.select(); } catch (e) { /* ignore */ }
+    });
+
+    box.addEventListener('click', function () {
+      try { box.select(); } catch (e) { /* ignore */ }
+    });
+  });
+
+  els.pinForm.addEventListener('paste', function (e) {
+    const clipboard = e.clipboardData || window.clipboardData;
+    const text = clipboard ? clipboard.getData('text') : '';
+    const digits = String(text || '').replace(/[^0-9]+/g, '').slice(0, els.pinBoxes.length);
+    if (!digits) return;
+    e.preventDefault();
+    clearFeedbackError();
+    clearPinBoxes();
+    for (let i = 0; i < digits.length; i++) {
+      els.pinBoxes[i].value = digits[i];
+      els.pinBoxes[i].classList.add('filled');
+    }
+    if (digits.length === els.pinBoxes.length) {
+      submitPin();
+    } else {
+      focusBox(digits.length);
+    }
+  });
+
+  els.hintBtn.addEventListener('click', toggleHint);
+  els.restartBtn.addEventListener('click', restartQuest);
+
+  window.addEventListener('resize', resizeCanvas);
+
+  /* ---------- Init ---------- */
+  async function init() {
+    resizeCanvas();
+
+    try {
+      const res = await fetch(CONFIG_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' при загрузке ' + CONFIG_URL);
+      const raw = await res.json();
+      const cfg = normalizeConfig(raw);
+      if (!cfg) throw new Error('В ' + CONFIG_URL + ' нет ни одного этапа с непустым пин-кодом');
+
+      state.config = cfg;
+      state.stage = readProgress();
+      if (state.stage > state.config.stages.length) state.stage = 0;
+
+      els.loadingScreen.classList.add('hidden');
+      render();
+    } catch (e) {
+      els.loadingScreen.classList.add('hidden');
+      els.errorScreen.classList.remove('hidden');
+      els.errorText.textContent = 'Причина: ' + (e && e.message ? e.message : 'неизвестная ошибка');
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
