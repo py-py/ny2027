@@ -73,6 +73,23 @@
     color:transparent;
   }
 
+  .icon-btn{
+    flex:none;
+    width:42px; height:42px;
+    display:inline-flex; align-items:center; justify-content:center;
+    border-radius:50%;
+    border:1px solid var(--card-border);
+    background:rgba(255,255,255,.1);
+    color:#fff;
+    font-size:1.15rem;
+    line-height:1;
+    cursor:pointer;
+    transition:background .2s, transform .15s;
+  }
+  .icon-btn:hover{ background:rgba(255,255,255,.2); }
+  .icon-btn:active{ transform:scale(.94); }
+  .icon-btn:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+
   /* ---------- Layout ---------- */
   main{
     flex:1;
@@ -156,6 +173,17 @@
     color:#f1e6fd;
     white-space:pre-wrap;
     overflow-wrap:anywhere;
+  }
+  .stage-image{
+    display:block;
+    max-width:100%;
+    max-height:320px;
+    margin:-10px auto 22px;
+    border-radius:16px;
+    border:1px solid var(--card-border);
+    box-shadow:0 12px 30px rgba(5,0,20,.35);
+    object-fit:contain;
+    animation:fadeIn .3s ease both;
   }
   .pin-form{ display:flex; flex-direction:column; gap:12px; }
   .pin-group{
@@ -252,10 +280,22 @@
     line-height:1.55;
     font-size:.97rem;
     text-align:left;
-    white-space:pre-wrap;
     overflow-wrap:anywhere;
     animation:fadeIn .25s ease both;
   }
+  #hintText{
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+  }
+  .hint-image{
+    display:block;
+    max-width:100%;
+    max-height:240px;
+    margin:12px auto 0;
+    border-radius:12px;
+    object-fit:contain;
+  }
+  .hint-box:not(.has-text) .hint-image{ margin-top:0; }
 
   /* ---------- Final screen ---------- */
   .final-screen{ text-align:center; }
@@ -327,6 +367,7 @@
     <span class="spark" aria-hidden="true">✨</span>
     <span id="questTitle">Квест</span>
   </div>
+  <button id="resetBtn" type="button" class="icon-btn" title="Начать заново" aria-label="Начать заново (сбросить прогресс)">↺</button>
 </header>
 
 <main>
@@ -347,6 +388,7 @@
     </div>
     <h1 id="stageTitle" class="stage-title"></h1>
     <p id="stageRiddle" class="riddle"></p>
+    <img id="riddleImage" class="stage-image hidden" alt="Иллюстрация к загадке">
 
     <form id="pinForm" class="pin-form" autocomplete="off" novalidate>
       <div class="pin-group" role="group" aria-label="Пин-код из 4 цифр">
@@ -370,7 +412,7 @@
     <div class="hint-wrap">
       <button id="hintBtn" type="button" class="hint-toggle hidden"
               aria-expanded="false" aria-controls="hintBox">Показать подсказку</button>
-      <div id="hintBox" class="hint-box hidden"></div>
+      <div id="hintBox" class="hint-box hidden"><span id="hintText" class="hidden"></span><img id="hintImage" class="hint-image hidden" alt="Иллюстрация к подсказке"></div>
     </div>
   </section>
 
@@ -402,6 +444,14 @@
     node.style.animation = '';
   }
 
+  function normalizeImage(value) {
+    if (value == null) return null;
+    const s = String(value).trim();
+    if (!s) return null;
+    if (/^(javascript|vbscript):/i.test(s)) return null;
+    return s;
+  }
+
   function normalizeConfig(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const rawStages = Array.isArray(raw.stages) ? raw.stages : [];
@@ -414,7 +464,9 @@
         title: String(s.title == null ? '' : s.title).trim(),
         pin: pin,
         riddle: String(s.riddle == null ? '' : s.riddle),
-        hint: String(s.hint == null ? '' : s.hint).trim()
+        riddle_image: normalizeImage(s.riddle_image),
+        hint: String(s.hint == null ? '' : s.hint).trim(),
+        hint_image: normalizeImage(s.hint_image)
       });
     }
     if (!stages.length) return null;
@@ -523,6 +575,7 @@
   /* ---------- DOM refs ---------- */
   const els = {
     questTitle: el('questTitle'),
+    resetBtn: el('resetBtn'),
     loadingScreen: el('loadingScreen'),
     errorScreen: el('errorScreen'),
     errorText: el('errorText'),
@@ -537,6 +590,9 @@
     feedback: el('feedback'),
     hintBtn: el('hintBtn'),
     hintBox: el('hintBox'),
+    hintText: el('hintText'),
+    hintImage: el('hintImage'),
+    riddleImage: el('riddleImage'),
     finalText: el('finalText'),
     restartBtn: el('restartBtn')
   };
@@ -589,12 +645,15 @@
     renderDots();
     els.stageTitle.textContent = st.title || ('Этап ' + (idx + 1));
     els.stageRiddle.textContent = st.riddle || '…';
+    setImage(els.riddleImage, st.riddle_image, 'Иллюстрация к загадке');
 
-    if (st.hint) {
-      els.hintBox.textContent = st.hint;
+    els.hintText.textContent = st.hint || '';
+    els.hintText.classList.toggle('hidden', !st.hint);
+    els.hintBox.classList.toggle('has-text', !!st.hint);
+    setImage(els.hintImage, st.hint_image, 'Иллюстрация к подсказке');
+    if (st.hint || st.hint_image) {
       els.hintBtn.classList.remove('hidden');
     } else {
-      els.hintBox.textContent = '';
       els.hintBtn.classList.add('hidden');
     }
     els.hintBox.classList.add('hidden');
@@ -612,6 +671,21 @@
     if (finePointer) {
       setTimeout(function () { focusBox(0); }, 60);
     }
+  }
+
+  function setImage(img, src, alt) {
+    img.onload = null;
+    img.onerror = null;
+    img.classList.add('hidden');
+    if (!src) {
+      img.removeAttribute('src');
+      return;
+    }
+    img.alt = alt || '';
+    img.onload = function () { img.classList.remove('hidden'); };
+    img.onerror = function () { img.classList.add('hidden'); };
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) img.classList.remove('hidden');
   }
 
   function renderFinal() {
@@ -702,9 +776,14 @@
     els.hintBtn.setAttribute('aria-expanded', String(!isHidden));
   }
 
-  function restartQuest() {
+  function restartQuest(confirmFirst) {
+    if (confirmFirst && !window.confirm('Начать квест заново? Прогресс будет сброшен.')) return;
+    try {
+      localStorage.removeItem(PROGRESS_KEY);
+    } catch (e) { /* ignore */ }
     state.stage = 0;
-    writeProgress();
+    finalCelebrated = false;
+    particles.length = 0;
     render();
   }
 
@@ -792,7 +871,8 @@
   });
 
   els.hintBtn.addEventListener('click', toggleHint);
-  els.restartBtn.addEventListener('click', restartQuest);
+  els.restartBtn.addEventListener('click', function () { restartQuest(false); });
+  els.resetBtn.addEventListener('click', function () { restartQuest(true); });
 
   window.addEventListener('resize', resizeCanvas);
 
