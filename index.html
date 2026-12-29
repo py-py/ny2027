@@ -381,6 +381,12 @@
     <p class="riddle">Если вы открыли файл двойным кликом, браузер не даёт странице прочитать <code>config.json</code>. Запустите в папке с квестом локальный сервер, например <code>python3 -m http.server 8000</code>, и откройте <code>http://localhost:8000</code>. На GitHub Pages всё работает автоматически.</p>
   </section>
 
+  <section id="startScreen" class="card hidden">
+    <h1 id="startTitle" class="stage-title"></h1>
+    <p id="startText" class="riddle"></p>
+    <button id="startBtn" type="button" class="btn btn-primary">Начать квест</button>
+  </section>
+
   <section id="stageScreen" class="card hidden">
     <div class="progress-row">
       <span id="stageCounter" class="stage-counter"></span>
@@ -391,7 +397,7 @@
     <img id="riddleImage" class="stage-image hidden" alt="Иллюстрация к загадке">
 
     <form id="pinForm" class="pin-form" autocomplete="off" novalidate>
-      <div class="pin-group" role="group" aria-label="Пин-код из 4 цифр">
+      <div class="pin-group" role="group" aria-label="Пин-код из 3 цифр">
         <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
                aria-label="Цифра 1" autocomplete="off" autocorrect="off" autocapitalize="off"
                spellcheck="false" enterkeyhint="done">
@@ -400,9 +406,6 @@
                spellcheck="false" enterkeyhint="done">
         <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
                aria-label="Цифра 3" autocomplete="off" autocorrect="off" autocapitalize="off"
-               spellcheck="false" enterkeyhint="done">
-        <input class="pin-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1"
-               aria-label="Цифра 4" autocomplete="off" autocorrect="off" autocapitalize="off"
                spellcheck="false" enterkeyhint="done">
       </div>
       <button type="submit" class="btn btn-primary">Проверить</button>
@@ -472,6 +475,8 @@
     if (!stages.length) return null;
     return {
       title: String(raw.title == null ? '' : raw.title).trim() || 'Квест',
+      introTitle: String(raw.introTitle == null ? '' : raw.introTitle).trim() || 'Перед началом',
+      introText: String(raw.introText == null ? '' : raw.introText),
       finalText: String(raw.finalText == null ? '' : raw.finalText),
       stages: stages
     };
@@ -481,18 +486,19 @@
   function readProgress() {
     try {
       const raw = localStorage.getItem(PROGRESS_KEY);
-      if (!raw) return 0;
+      if (!raw) return { stage: 0, started: false };
       const p = JSON.parse(raw);
       const n = Number(p && p.stage);
-      return Number.isInteger(n) && n >= 0 ? n : 0;
+      const stage = Number.isInteger(n) && n >= 0 ? n : 0;
+      return { stage: stage, started: !!(p && p.started) || stage > 0 };
     } catch (e) {
-      return 0;
+      return { stage: 0, started: false };
     }
   }
 
   function writeProgress() {
     try {
-      localStorage.setItem(PROGRESS_KEY, JSON.stringify({ stage: state.stage }));
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify({ stage: state.stage, started: state.started }));
     } catch (e) { /* ignore */ }
   }
 
@@ -579,6 +585,10 @@
     loadingScreen: el('loadingScreen'),
     errorScreen: el('errorScreen'),
     errorText: el('errorText'),
+    startScreen: el('startScreen'),
+    startTitle: el('startTitle'),
+    startText: el('startText'),
+    startBtn: el('startBtn'),
     stageScreen: el('stageScreen'),
     finalScreen: el('finalScreen'),
     stageCounter: el('stageCounter'),
@@ -600,7 +610,8 @@
   /* ---------- App state ---------- */
   const state = {
     config: null,
-    stage: 0
+    stage: 0,
+    started: false
   };
 
   let finalCelebrated = false;
@@ -638,6 +649,7 @@
     const idx = state.stage;
     const st = cfg.stages[idx];
 
+    els.startScreen.classList.add('hidden');
     els.finalScreen.classList.add('hidden');
     els.stageScreen.classList.remove('hidden');
 
@@ -688,7 +700,17 @@
     if (img.complete && img.naturalWidth > 0) img.classList.remove('hidden');
   }
 
+  function renderStart() {
+    els.stageScreen.classList.add('hidden');
+    els.finalScreen.classList.add('hidden');
+    els.startScreen.classList.remove('hidden');
+    els.startTitle.textContent = state.config.introTitle || 'Перед началом';
+    els.startText.textContent = state.config.introText || '';
+    replayAnimation(els.startScreen);
+  }
+
   function renderFinal() {
+    els.startScreen.classList.add('hidden');
     els.stageScreen.classList.add('hidden');
     els.finalScreen.classList.remove('hidden');
     els.finalText.textContent = state.config.finalText || 'Поздравляю! 🎉';
@@ -745,7 +767,7 @@
     if (!st) return;
 
     if (!pinComplete()) {
-      showFeedback('Введи все 4 цифры пин-кода 🙂', false);
+      showFeedback('Введи все 3 цифры пин-кода 🙂', false);
       for (let i = 0; i < els.pinBoxes.length; i++) {
         if (!els.pinBoxes[i].value) { focusBox(i); break; }
       }
@@ -782,8 +804,19 @@
       localStorage.removeItem(PROGRESS_KEY);
     } catch (e) { /* ignore */ }
     state.stage = 0;
+    state.started = false;
     finalCelebrated = false;
     particles.length = 0;
+    if (state.config.introText) {
+      renderStart();
+    } else {
+      render();
+    }
+  }
+
+  function startQuest() {
+    state.started = true;
+    writeProgress();
     render();
   }
 
@@ -870,6 +903,7 @@
     }
   });
 
+  els.startBtn.addEventListener('click', startQuest);
   els.hintBtn.addEventListener('click', toggleHint);
   els.restartBtn.addEventListener('click', function () { restartQuest(false); });
   els.resetBtn.addEventListener('click', function () { restartQuest(true); });
@@ -888,11 +922,17 @@
       if (!cfg) throw new Error('В ' + CONFIG_URL + ' нет ни одного этапа с непустым пин-кодом');
 
       state.config = cfg;
-      state.stage = readProgress();
+      const prog = readProgress();
+      state.stage = prog.stage;
+      state.started = prog.started;
       if (state.stage > state.config.stages.length) state.stage = 0;
 
       els.loadingScreen.classList.add('hidden');
-      render();
+      if (!state.started && cfg.introText) {
+        renderStart();
+      } else {
+        render();
+      }
     } catch (e) {
       els.loadingScreen.classList.add('hidden');
       els.errorScreen.classList.remove('hidden');
