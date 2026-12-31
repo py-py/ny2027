@@ -324,6 +324,7 @@
     gap:12px;
   }
   .final-actions .btn-primary{ min-width:200px; }
+  a.btn{ display:inline-block; text-decoration:none; text-align:center; }
 
   /* ---------- Confetti ---------- */
   #confetti{
@@ -431,6 +432,7 @@
     <h1 id="finalTitle" class="final-title">Квест пройден!</h1>
     <p id="finalText" class="final-text"></p>
     <div class="final-actions">
+      <a id="presentBtn" class="btn btn-primary hidden" target="_blank" rel="noopener">Открыть подарок 🎁</a>
       <button id="continueBtn" type="button" class="btn btn-primary hidden">Продолжить</button>
       <button id="restartBtn" type="button" class="btn btn-secondary">Пройти заново</button>
     </div>
@@ -495,6 +497,8 @@
       introTitle: String(raw.introTitle == null ? '' : raw.introTitle).trim() || 'Перед началом',
       introText: String(raw.introText == null ? '' : raw.introText),
       finalText: String(raw.finalText == null ? '' : raw.finalText),
+      presentUrl: normalizeImage(raw.presentUrl),
+      presentLabel: String(raw.presentLabel == null ? '' : raw.presentLabel).trim() || 'Открыть подарок 🎁',
       stages: stages,
       bonus: null
     };
@@ -638,6 +642,7 @@
     stageCounter: el('stageCounter'),
     dots: el('dots'),
     finalTitle: el('finalTitle'),
+    presentBtn: el('presentBtn'),
     continueBtn: el('continueBtn'),
     stageTitle: el('stageTitle'),
     stageRiddle: el('stageRiddle'),
@@ -785,6 +790,7 @@
     if (state.config.bonus) {
       els.continueBtn.textContent = state.config.bonus.continueText || 'Продолжить';
     }
+    setPresentButton(!state.config.bonus);
     replayAnimation(els.finalScreen);
     celebrate();
   }
@@ -797,8 +803,21 @@
     els.finalTitle.textContent = (bonus && bonus.finalTitle) || 'Квест пройден!';
     els.finalText.textContent = (bonus && bonus.finalText) || state.config.finalText || 'Поздравляю! 🎉';
     els.continueBtn.classList.add('hidden');
+    setPresentButton(true);
     replayAnimation(els.finalScreen);
     celebrate();
+  }
+
+  function setPresentButton(show) {
+    const url = state.config.presentUrl;
+    if (show && url) {
+      els.presentBtn.href = url;
+      els.presentBtn.textContent = state.config.presentLabel;
+      els.presentBtn.classList.remove('hidden');
+    } else {
+      els.presentBtn.classList.add('hidden');
+      els.presentBtn.removeAttribute('href');
+    }
   }
 
   function celebrate() {
