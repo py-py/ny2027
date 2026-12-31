@@ -317,6 +317,13 @@
     overflow-wrap:anywhere;
     margin:0 0 26px;
   }
+  .final-actions{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:12px;
+  }
+  .final-actions .btn-primary{ min-width:200px; }
 
   /* ---------- Confetti ---------- */
   #confetti{
@@ -421,9 +428,12 @@
 
   <section id="finalScreen" class="card final-screen hidden">
     <div class="final-emoji" aria-hidden="true">🎉</div>
-    <h1 class="final-title">Квест пройден!</h1>
+    <h1 id="finalTitle" class="final-title">Квест пройден!</h1>
     <p id="finalText" class="final-text"></p>
-    <button id="restartBtn" type="button" class="btn btn-secondary">Пройти заново</button>
+    <div class="final-actions">
+      <button id="continueBtn" type="button" class="btn btn-primary hidden">Продолжить</button>
+      <button id="restartBtn" type="button" class="btn btn-secondary">Пройти заново</button>
+    </div>
   </section>
 </main>
 
@@ -432,6 +442,7 @@
   'use strict';
 
   const CONFIG_URL = 'config.json';
+  const BONUS_URL = 'bonus.json';
   const PROGRESS_KEY = 'ny2027.progress.v1';
 
   /* ---------- Helpers ---------- */
@@ -462,10 +473,16 @@
     for (const s of rawStages) {
       if (!s || typeof s !== 'object') continue;
       const pin = String(s.pin == null ? '' : s.pin).trim();
-      if (!pin) continue;
+      const isGuess = s.type === 'guess';
+      if (!pin && !isGuess) continue;
+      const attempts = Math.max(1, parseInt(s.attempts, 10) || 3);
+      const succeedOnAttempt = Math.min(attempts, Math.max(1, parseInt(s.succeedOnAttempt, 10) || attempts));
       stages.push({
         title: String(s.title == null ? '' : s.title).trim(),
         pin: pin,
+        type: isGuess ? 'guess' : 'pin',
+        attempts: attempts,
+        succeedOnAttempt: succeedOnAttempt,
         riddle: String(s.riddle == null ? '' : s.riddle),
         riddle_image: normalizeImage(s.riddle_image),
         hint: String(s.hint == null ? '' : s.hint).trim(),
@@ -478,7 +495,32 @@
       introTitle: String(raw.introTitle == null ? '' : raw.introTitle).trim() || 'Перед началом',
       introText: String(raw.introText == null ? '' : raw.introText),
       finalText: String(raw.finalText == null ? '' : raw.finalText),
-      stages: stages
+      stages: stages,
+      bonus: null
+    };
+  }
+
+  function normalizeBonus(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const attempts = Math.max(1, parseInt(raw.attempts, 10) || 3);
+    const succeedOnAttempt = Math.min(attempts, Math.max(1, parseInt(raw.succeedOnAttempt, 10) || attempts));
+    const title = String(raw.title == null ? '' : raw.title).trim() || 'Супер-хит';
+    return {
+      title: title,
+      stage: {
+        title: title,
+        pin: '',
+        type: 'guess',
+        attempts: attempts,
+        succeedOnAttempt: succeedOnAttempt,
+        riddle: String(raw.riddle == null ? '' : raw.riddle),
+        riddle_image: normalizeImage(raw.riddle_image),
+        hint: String(raw.hint == null ? '' : raw.hint).trim(),
+        hint_image: normalizeImage(raw.hint_image)
+      },
+      continueText: String(raw.continueText == null ? '' : raw.continueText).trim() || 'Продолжить',
+      finalTitle: String(raw.finalTitle == null ? '' : raw.finalTitle).trim() || 'Квест пройден!',
+      finalText: String(raw.finalText == null ? '' : raw.finalText)
     };
   }
 
@@ -486,19 +528,21 @@
   function readProgress() {
     try {
       const raw = localStorage.getItem(PROGRESS_KEY);
-      if (!raw) return { stage: 0, started: false };
+      if (!raw) return { stage: 0, started: false, attempt: 0 };
       const p = JSON.parse(raw);
       const n = Number(p && p.stage);
       const stage = Number.isInteger(n) && n >= 0 ? n : 0;
-      return { stage: stage, started: !!(p && p.started) || stage > 0 };
+      const a = Number(p && p.attempt);
+      const attempt = Number.isInteger(a) && a >= 0 ? a : 0;
+      return { stage: stage, started: !!(p && p.started) || stage > 0, attempt: attempt };
     } catch (e) {
-      return { stage: 0, started: false };
+      return { stage: 0, started: false, attempt: 0 };
     }
   }
 
   function writeProgress() {
     try {
-      localStorage.setItem(PROGRESS_KEY, JSON.stringify({ stage: state.stage, started: state.started }));
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify({ stage: state.stage, started: state.started, attempt: state.attempt }));
     } catch (e) { /* ignore */ }
   }
 
@@ -593,6 +637,8 @@
     finalScreen: el('finalScreen'),
     stageCounter: el('stageCounter'),
     dots: el('dots'),
+    finalTitle: el('finalTitle'),
+    continueBtn: el('continueBtn'),
     stageTitle: el('stageTitle'),
     stageRiddle: el('stageRiddle'),
     pinForm: el('pinForm'),
@@ -611,32 +657,48 @@
   const state = {
     config: null,
     stage: 0,
-    started: false
+    started: false,
+    attempt: 0
   };
 
   let finalCelebrated = false;
 
   /* ---------- Rendering ---------- */
+  function currentStage() {
+    const cfg = state.config;
+    if (state.stage < cfg.stages.length) return cfg.stages[state.stage];
+    if (cfg.bonus && state.stage === cfg.stages.length + 1) return cfg.bonus.stage;
+    return null;
+  }
+
   function render() {
     const cfg = state.config;
     document.title = cfg.title;
     els.questTitle.textContent = cfg.title;
 
-    if (state.stage >= cfg.stages.length) {
-      renderFinal();
-    } else {
+    const n = cfg.stages.length;
+    if (state.stage < n) {
       renderStage();
+    } else if (state.stage === n) {
+      renderFinal();
+    } else if (cfg.bonus && state.stage === n + 1) {
+      renderStage();
+    } else {
+      renderBonusFinal();
     }
   }
 
-  function renderDots() {
-    const total = state.config.stages.length;
+  function renderDots(isBonus) {
+    const cfg = state.config;
+    const base = cfg.stages.length;
+    const total = base + (cfg.bonus ? 1 : 0);
+    const cur = isBonus ? base : state.stage;
     els.dots.innerHTML = '';
     for (let i = 0; i < total; i++) {
       const d = document.createElement('span');
       d.className = 'dot';
-      if (i < state.stage) d.classList.add('done');
-      if (i === state.stage) d.classList.add('active');
+      if (i < Math.min(state.stage, base)) d.classList.add('done');
+      if (i === cur) d.classList.add('active');
       els.dots.appendChild(d);
     }
   }
@@ -647,14 +709,15 @@
     const cfg = state.config;
     const total = cfg.stages.length;
     const idx = state.stage;
-    const st = cfg.stages[idx];
+    const isBonus = idx >= total;
+    const st = currentStage();
 
     els.startScreen.classList.add('hidden');
     els.finalScreen.classList.add('hidden');
     els.stageScreen.classList.remove('hidden');
 
-    els.stageCounter.textContent = 'Этап ' + (idx + 1) + ' из ' + total;
-    renderDots();
+    els.stageCounter.textContent = isBonus ? (st.title || 'Супер-хит') : 'Этап ' + (idx + 1) + ' из ' + total;
+    renderDots(isBonus);
     els.stageTitle.textContent = st.title || ('Этап ' + (idx + 1));
     els.stageRiddle.textContent = st.riddle || '…';
     setImage(els.riddleImage, st.riddle_image, 'Иллюстрация к загадке');
@@ -676,6 +739,9 @@
     els.feedback.textContent = '';
     els.feedback.classList.remove('error');
     els.pinForm.classList.remove('shake');
+    if (st.type === 'guess' && state.attempt > 0) {
+      showFeedback('Осталось попыток: ' + Math.max(0, st.succeedOnAttempt - state.attempt), false);
+    }
 
     replayAnimation(els.stageScreen);
 
@@ -713,9 +779,29 @@
     els.startScreen.classList.add('hidden');
     els.stageScreen.classList.add('hidden');
     els.finalScreen.classList.remove('hidden');
+    els.finalTitle.textContent = 'Квест пройден!';
     els.finalText.textContent = state.config.finalText || 'Поздравляю! 🎉';
+    els.continueBtn.classList.toggle('hidden', !state.config.bonus);
+    if (state.config.bonus) {
+      els.continueBtn.textContent = state.config.bonus.continueText || 'Продолжить';
+    }
     replayAnimation(els.finalScreen);
+    celebrate();
+  }
 
+  function renderBonusFinal() {
+    const bonus = state.config.bonus;
+    els.startScreen.classList.add('hidden');
+    els.stageScreen.classList.add('hidden');
+    els.finalScreen.classList.remove('hidden');
+    els.finalTitle.textContent = (bonus && bonus.finalTitle) || 'Квест пройден!';
+    els.finalText.textContent = (bonus && bonus.finalText) || state.config.finalText || 'Поздравляю! 🎉';
+    els.continueBtn.classList.add('hidden');
+    replayAnimation(els.finalScreen);
+    celebrate();
+  }
+
+  function celebrate() {
     if (!finalCelebrated) {
       finalCelebrated = true;
       if (!prefersReducedMotion()) {
@@ -763,7 +849,7 @@
 
   /* ---------- Quest actions ---------- */
   function submitPin() {
-    const st = state.config.stages[state.stage];
+    const st = currentStage();
     if (!st) return;
 
     if (!pinComplete()) {
@@ -775,8 +861,36 @@
     }
 
     const val = pinValue();
+    if (st.type === 'guess') {
+      state.attempt += 1;
+      if (state.attempt >= st.succeedOnAttempt) {
+        state.stage += 1;
+        state.attempt = 0;
+        writeProgress();
+        els.feedback.textContent = '';
+        els.feedback.classList.remove('error');
+        fireConfetti(70);
+        render();
+      } else {
+        const left = st.succeedOnAttempt - state.attempt;
+        writeProgress();
+        showFeedback(
+          left === 1
+            ? 'Почти! Осталась последняя попытка 🙈'
+            : 'Не угадала, попробуй ещё раз 🙈 Осталось попыток: ' + left,
+          true
+        );
+        els.pinForm.classList.remove('shake');
+        void els.pinForm.offsetWidth;
+        els.pinForm.classList.add('shake');
+        clearPinBoxes();
+        focusBox(0);
+      }
+      return;
+    }
     if (val === String(st.pin).trim()) {
       state.stage += 1;
+      state.attempt = 0;
       writeProgress();
       els.feedback.textContent = '';
       els.feedback.classList.remove('error');
@@ -805,6 +919,7 @@
     } catch (e) { /* ignore */ }
     state.stage = 0;
     state.started = false;
+    state.attempt = 0;
     finalCelebrated = false;
     particles.length = 0;
     if (state.config.introText) {
@@ -904,6 +1019,12 @@
   });
 
   els.startBtn.addEventListener('click', startQuest);
+  els.continueBtn.addEventListener('click', function () {
+    state.stage += 1;
+    state.attempt = 0;
+    writeProgress();
+    render();
+  });
   els.hintBtn.addEventListener('click', toggleHint);
   els.restartBtn.addEventListener('click', function () { restartQuest(false); });
   els.resetBtn.addEventListener('click', function () { restartQuest(true); });
@@ -921,11 +1042,23 @@
       const cfg = normalizeConfig(raw);
       if (!cfg) throw new Error('В ' + CONFIG_URL + ' нет ни одного этапа с непустым пин-кодом');
 
+      try {
+        const bonusRes = await fetch(BONUS_URL, { cache: 'no-store' });
+        if (bonusRes.ok) {
+          cfg.bonus = normalizeBonus(await bonusRes.json());
+        }
+      } catch (e) { /* бонусный вопрос необязателен */ }
+
       state.config = cfg;
       const prog = readProgress();
       state.stage = prog.stage;
       state.started = prog.started;
-      if (state.stage > state.config.stages.length) state.stage = 0;
+      state.attempt = prog.attempt;
+      const maxStage = cfg.stages.length + (cfg.bonus ? 2 : 0);
+      if (state.stage > maxStage) {
+        state.stage = 0;
+        state.attempt = 0;
+      }
 
       els.loadingScreen.classList.add('hidden');
       if (!state.started && cfg.introText) {
